@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 `openrsxl.extended.find` / `find_header`: search cells by value.
 
