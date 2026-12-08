@@ -217,6 +217,10 @@ jobs:
           - os: linux
             manylinux: auto
             target: i686
+            # the cross image (as armv7 ...): the CentOS 7 based
+            # manylinux2014_i686 image installs libatomic from the CentOS
+            # vault, unreachable from the runners' containers
+            container: ghcr.io/rust-cross/manylinux2014-cross:i686
           - os: linux
             manylinux: auto
             target: armv7
@@ -290,6 +294,7 @@ jobs:
         with:
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux || 'auto' }}
+          container: ${{ matrix.container }}
           args: --release --out dist --interpreter ${{ matrix.interpreter || '3.10 3.11 3.12 3.13 3.14 3.14t' }}
           rust-toolchain: stable
 
