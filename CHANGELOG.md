@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1
+
+* Fixed (extended): the old flag names (`formula_and_value`,
+  `read_dimensions`, `reopen`) are keyword-only parameters of
+  `load_workbook` again (they were taken by `**kwargs`), so its signature
+  is openpyxl's plus keyword-only options, as before. The release build of
+  0.5.0 failed on this test, so 0.5.0 was not published: 0.5.1 is its
+  first release, with everything listed below.
+
 ## 0.5.0
 
 `openrsxl.extended.find` / `find_header`: search cells by value.

@@ -78,7 +78,9 @@ def load_workbook(
     reopen_after_close=None,
     search_index=None,
     skip_invalid_defined_names=False,
-    **deprecated,
+    formula_and_value=None,
+    read_dimensions=None,
+    reopen=None,
 ):
     """Open the given filename and return the workbook
 
@@ -213,10 +215,11 @@ def load_workbook(
         reopen_after_close=reopen_after_close,
         search_index=search_index,
     )
+    deprecated = dict(formula_and_value=formula_and_value, read_dimensions=read_dimensions, reopen=reopen)
     for old, value in deprecated.items():
-        new = _RENAMED.get(old)
-        if new is None:
-            raise TypeError(f"load_workbook() got an unexpected keyword argument {old!r}")
+        if value is None:
+            continue
+        new = _RENAMED[old]
         if given[new] is not None:
             raise TypeError(f"load_workbook() got both {old!r} and {new!r} (the new name of {old!r})")
         warn(f"{old!r} is deprecated, use {new!r}", DeprecationWarning, stacklevel=2)
