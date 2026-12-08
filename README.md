@@ -112,7 +112,7 @@ flag the result is exactly openpyxl's read-only mode.
 from openrsxl.extended import load_workbook
 
 wb = load_workbook("book.xlsx", read_only=True,
-                   formula_and_value=True,   # formula and saved result in one pass
+                   read_formulas=True,   # formula and saved result in one pass
                    read_comments=True, read_hyperlinks=True, read_merged_cells=True)
 ws = wb["Sheet1"]
 for row in ws.iter_rows():
@@ -128,36 +128,53 @@ wb.close()
 
 ### The flags
 
-All flags are keyword-only and need `read_only=True` (full mode already
-reads everything: the flags are ignored there, except an explicit
-`formula_and_value=True`, which raises `ValueError`).
+All flags are keyword-only and need `read_only=True`. Full mode already
+reads everything, so without `read_only=True` they have no effect and a
+flag set to `True` gives a warning; `read_formulas=True`, which full mode
+cannot do, raises `ValueError`.
 
-**`read_all=True` turns every feature on.** A feature flag you pass
-explicitly always wins over `read_all`, so you can start from everything and
-switch features off, or leave `read_all` off and switch features on:
+**`read_all=True` turns everything on**: every feature and every access
+option below, so `read_only=True, read_all=True` is full mode's workbook,
+streamed. A flag you pass explicitly always wins over `read_all`, so you
+can start from everything and switch some off, or leave `read_all` off and
+switch some on:
 
 ```python
 from openrsxl.extended import load_workbook
 
-load_workbook(path, read_only=True, read_all=True)                       # every feature
+load_workbook(path, read_only=True, read_all=True)                       # everything
 load_workbook(path, read_only=True, read_all=True, read_comments=False,
               create_empty_cells=False)                                   # all but these two
 load_workbook(path, read_only=True, read_comments=True)                  # only comments
 load_workbook(path, read_only=True)                                       # none: openpyxl's read-only mode
 ```
 
-The feature flags default to `None` ("not given": follow `read_all`, which
-defaults to `False`); `True` / `False` enable / disable a feature whatever
+The flags default to `None` ("not given": follow `read_all`, which
+defaults to `False`); `True` / `False` enable / disable one whatever
 `read_all` says.
+
+**`data_only` and `read_formulas`.** `cell.value` always follows
+`data_only`, exactly as in openpyxl; `read_formulas` adds the other side
+next to it:
+
+| `data_only` | `read_formulas` | `cell.value` | `cell.formula` | `cell.cached_value` |
+|---|---|---|---|---|
+| `False` | off | formula | - | - |
+| `True` | off | saved result | - | - |
+| `False` | `True` | formula | formula | saved result |
+| `True` | `True` | saved result | formula | saved result |
+
+("-": the attribute does not exist; `cell.formula` is `None` for a cell
+without a formula.)
 
 | flag | what it adds (names and types of openpyxl's full mode) |
 |---|---|
-| `read_all` | every feature below that is not given explicitly. |
-| `formula_and_value` | `cell.formula`: the formula as openpyxl reads it with `data_only=False` - a `str` starting with `=`, an `ArrayFormula` or a `DataTableFormula` - or `None` for cells without formula; `cell.cached_value`: the value openpyxl reads with `data_only=True` (the result Excel saved). Both in one pass, where openpyxl needs two full loads. |
+| `read_all` | every flag below that is not given explicitly (not `skip_invalid_defined_names`). |
+| `read_formulas` | `cell.formula`: the formula as openpyxl reads it with `data_only=False` - a `str` starting with `=`, an `ArrayFormula` or a `DataTableFormula` - or `None` for cells without formula; `cell.cached_value`: the value openpyxl reads with `data_only=True` (the result Excel saved). Both in one pass, where openpyxl needs two full loads. |
 | `read_comments` | `cell.comment` (`Comment` or `None`). |
 | `read_hyperlinks` | `cell.hyperlink` (`Hyperlink` or `None`); as in full mode, an empty cell with a link gets the link target as its value. |
 | `read_merged_cells` | `ws.merged_cells` (the ranges); cells covered by a range are `MergedCell` objects (value `None`); the top-left cell gets the borders of the range; `range.start_cell` is that cell. |
-| `read_dimensions` | `ws.row_dimensions` and `ws.column_dimensions` (heights, widths, hidden, outline levels, styles). |
+| `read_row_column_dimensions` | `ws.row_dimensions` and `ws.column_dimensions` (heights, widths, hidden, outline levels, styles). |
 | `read_sheet_properties` | `ws.sheet_properties`, `ws.views`, `ws.freeze_panes`, `ws.sheet_format`, `ws.print_options`, `ws.page_margins`, `ws.page_setup`, `ws.HeaderFooter`, `ws.auto_filter`, `ws.protection`, `ws.row_breaks`, `ws.col_breaks`, `ws.scenarios`, `ws.print_title_rows` / `print_title_cols` / `print_area`. |
 | `read_data_validations` | `ws.data_validations`. |
 | `read_conditional_formatting` | `ws.conditional_formatting`. |
@@ -183,24 +200,29 @@ enabling everything else (sparse sheets: no object per empty position).
 
 ### Access options
 
-These change how a sheet is accessed rather than what a cell holds, so
-`read_all` does not include them (default `False`, read-only workbooks):
+These change how a sheet is accessed rather than what a cell holds.
+`read_all=True` includes them; each one costs nothing until it is used,
+except `exact_dimensions` (a scan of each sheet at load time):
 
 | option | effect |
 |---|---|
-| `exact_dimensions` | `min_row`, `max_row`, `min_column`, `max_column` - and so the rows and columns of `iter_rows()` - from the cells present, as full mode computes them (every cell of the file, also one with a style only, plus the cells the enabled features create), instead of the sheet's `<dimension>` element. Computed by the load-time pre-scan (byte searches, no cell objects). |
+| `exact_dimensions` | `min_row`, `max_row`, `min_column`, `max_column`, `ws.dimensions` - and so the rows and columns of `iter_rows()` - from the cells present, as full mode computes them (every cell of the file, also one with a style only, plus the cells the enabled features create), instead of the sheet's `<dimension>` element. Computed by the load-time pre-scan (byte searches, no cell objects). |
 | `random_access` | `ws.cell()` and `ws[...]` (a cell, a range, a column `"B"`, a row `5`) without reading the sheet again on every call. The first random access builds a store of the sheet's cells in one streaming pass; later calls, and `iter_rows`, are served from it with the same cell objects. Ranges, rows, columns and `iter_rows` hold every position of their bounds, as full mode (read-only mode's `iter_rows` stops at the last row of the file); `ws.iter_cols()` / `ws.columns` exist with it. `ws._cells` is a read-only mapping `{(row, column): cell}` of the cells full mode keeps (`.get`, `in`, `items()`, `len`, `bool`). `openrsxl.extended.release_cells(ws)` (or a workbook) frees the store. |
-| `reopen` | a workbook closed with `close()` reopens its file (the path, or the file object it was loaded from) when it is used again, as a full-mode workbook stays usable after `close()`. Its shared strings are kept. A pass started before `close()` goes on in any case. |
+| `reopen_after_close` | a workbook closed with `close()` reopens its file (the path, or the file object it was loaded from) when it is used again, as a full-mode workbook stays usable after `close()`. Its shared strings are kept. A pass started before `close()` goes on in any case. |
+| `search_index` | `find` / `find_header` (below) keep an index per sheet: the first search of a sheet builds it in one pass, later searches are lookups. `openrsxl.extended.release_search_index(ws)` (or a workbook) frees it; `find(..., index=False)` scans without it. |
 
-`skip_invalid_defined_names=True` (any mode) skips a print titles defined
-name that openpyxl cannot parse (eg. `#N/A`, which makes openpyxl's
-`load_workbook` fail) with a warning.
+`skip_invalid_defined_names=True` (any mode, not part of `read_all`) skips
+a print titles defined name that openpyxl cannot parse (eg. `#N/A`, which
+makes openpyxl's `load_workbook` fail) with a warning.
+
+The names of openrsxl 0.4 still work, with a `DeprecationWarning`:
+`formula_and_value` is now `read_formulas`, `read_dimensions` is
+`read_row_column_dimensions`, `reopen` is `reopen_after_close`.
 
 ```python
 from openrsxl.extended import load_workbook, release_cells
 
-wb = load_workbook("book.xlsx", read_only=True, read_all=True,
-                   exact_dimensions=True, random_access=True, reopen=True)
+wb = load_workbook("book.xlsx", read_only=True, read_all=True)  # includes the access options
 ws = wb["Data"]
 print(ws.max_row, ws.max_column)               # the cells' bounds, as full mode
 print(ws.cell(5, 2).value, ws["B5"].coordinate)  # one pass on first use, then a lookup
@@ -226,6 +248,67 @@ attribute names, same types, same values. The only new names are
 them in any mode (it exposes the formula or the cached value as `cell.value`,
 depending on `data_only`).
 
+### Searching
+
+`openrsxl.extended.find(ws or wb, ...)` returns the cells whose value
+matches, as `Match(sheet, coordinate, row, column, value)` tuples (sheet
+order, then row by row). Give one query:
+
+| query | matches |
+|---|---|
+| `find(ws, "Total")` | text equal to `"Total"` (`case_sensitive=False`: any case) |
+| `find(ws, 42)` | numbers equal to 42 (`42.0` too; not booleans) |
+| `find(ws, True)` | booleans |
+| `find(ws, date(2025, 4, 6))` | dates (and datetimes of that day); also `datetime`, `time`, `timedelta` |
+| `find(ws, contains="total", case_sensitive=False)` | text containing it |
+| `find(ws, regex=r"^INV-\d{4}$")` | text in which the pattern is found (`re.search`; str or compiled) |
+| `find(ws, between=(1000, 5000))` | numbers in the range (inclusive; `None` for an open end); also two dates / datetimes / times / timedeltas |
+
+`min_row` / `max_row` / `min_col` / `max_col` restrict the area, `sheets=`
+(workbook) the sheets, `limit=` the number of matches (a scan stops
+early). `find_header(ws, "Entity No")` looks for header text in the first
+`header_rows=10` rows (whitespace around the text ignored, any case by
+default); `Match.column` / `column_letter` is the column below it.
+
+```python
+from openrsxl.extended import find, find_header, load_workbook
+
+wb = load_workbook("book.xlsx", read_only=True, data_only=True, search_index=True)
+for m in find(wb, contains="total", case_sensitive=False):
+    print(m.sheet, m.coordinate, m.value)            # 'P&L' 'B41' 'Total revenue'
+col = find_header(wb["Data"], "Amount")[0].column
+big = find(wb["Data"], between=(10_000, None), min_col=col, max_col=col)
+```
+
+A search sees the value `iter_rows(values_only=True)` gives for each
+position: the formula text with `data_only=False` (`contains="SUM"` finds
+formulas), the saved result with `data_only=True`; `None` for cells a
+merged range covers (`read_merged_cells`); the link target for empty linked
+cells (`read_hyperlinks`). Every cell of the sheet is searched, also outside
+its `<dimension>`. Text queries match str values, error values (`"#N/A"`)
+included, and rich text by its plain text.
+
+**How it is fast.** A read-only sheet is read natively without a Python
+object per cell: text queries are tested once per distinct string of the
+workbook, numbers are compared natively, only candidates reach Python
+(where the exact test runs, so the result is that of a test of every
+value). With `search_index=True` (or `read_all=True`), the first search of
+a sheet builds an index in one pass - positions grouped by text, numbers
+and dates sorted - and later searches are lookups. On `large_sample.xlsx`
+(25 sheets, 11.2 M positions; `data_only=True`):
+
+| | time |
+|---|---|
+| a loop over `iter_rows(values_only=True)` | 7.4 s |
+| `find` without index (each search) | 5.5 - 6.0 s |
+| first indexed search (builds the index, +137 MB) | 5.9 s |
+| later indexed searches: text / `equals=42` | 0.10 - 0.14 s / 0.001 s |
+| `between=(1000, 2000)` (258,009 matches) | 0.58 s |
+
+The index costs about 8 bytes per text cell and 16 per number or date, plus
+the distinct texts that are not shared strings; full-mode worksheets are
+searched in memory, without index (and without creating cells).
+
 ### Examples
 
 **Formulas and their results in one pass** - `cell.value` keeps following
@@ -234,7 +317,7 @@ depending on `data_only`).
 ```python
 from openrsxl.extended import load_workbook
 
-wb = load_workbook("book.xlsx", read_only=True, formula_and_value=True)
+wb = load_workbook("book.xlsx", read_only=True, read_formulas=True)
 for row in wb.active.iter_rows(min_row=2, max_col=4):
     for cell in row:
         if cell.formula is not None:
@@ -287,7 +370,7 @@ for row in ws.iter_rows(values_only=True):
 ```python
 from openrsxl.extended import load_workbook
 
-wb = load_workbook("book.xlsx", read_only=True, read_dimensions=True, read_sheet_properties=True,
+wb = load_workbook("book.xlsx", read_only=True, read_row_column_dimensions=True, read_sheet_properties=True,
                    read_data_validations=True, read_conditional_formatting=True, read_tables=True)
 ws = wb.active
 print(ws.column_dimensions["A"].width, ws.row_dimensions[1].height, ws.freeze_panes)
@@ -301,7 +384,7 @@ for table in ws.tables.values():
 
 A feature that is not enabled does not exist, exactly like the attributes
 openpyxl's read-only cells do not have: `cell.formula` without
-`formula_and_value=True` raises `AttributeError`. With `values_only=True`,
+`read_formulas=True` raises `AttributeError`. With `values_only=True`,
 rows hold `cell.value` only (merged cells are `None`, link targets fill empty
 linked cells, as in full mode).
 
@@ -431,7 +514,7 @@ library) in parentheses.
 | write-only: write 200 000 rows | 2.6x (fill), same save | the same (43 MB) |
 
 The streaming features keep read-only mode's flat memory: all nine `read_*` /
-`formula_and_value` flags add ~2 MB to the 119 MB of `large_sample.xlsx`
+`read_formulas` flags add ~2 MB to the 119 MB of `large_sample.xlsx`
 (whose peak is its shared strings table) and 10x the cells give the same
 peak. `create_empty_cells` adds no memory and ~0.2 µs per empty position.
 

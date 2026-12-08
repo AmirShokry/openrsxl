@@ -100,8 +100,8 @@ FLAGS = (
     "create_empty_cells",
 )
 
-#: options outside read_all: how the sheet is accessed
-OPTIONS = ("exact_dimensions", "random_access", "reopen")
+#: access options (read_all enables them too; public name reopen_after_close)
+OPTIONS = ("exact_dimensions", "random_access", "reopen", "search_index")
 
 #: lazily created shared objects (EmptyCell classes, reopened archives)
 _LOCK = threading.RLock()
@@ -1534,7 +1534,14 @@ class CellsView(Mapping):
     def __init__(self, ws):
         self._ws = ws
 
+    def _released(self):
+        # openrsxl.extended.release() empties the worksheet: the view is then
+        # empty, as full mode's cleared dict
+        return not vars(self._ws)
+
     def _rows(self):
+        if self._released():
+            return {}
         return self._ws._store().rows
 
     def __getitem__(self, key):
@@ -1559,9 +1566,13 @@ class CellsView(Mapping):
                 yield (row, col)
 
     def __len__(self):
+        if self._released():
+            return 0
         return self._ws._store().count
 
     def __repr__(self):
+        if self._released():
+            return "<CellsView of a released worksheet: 0 cells>"
         return f"<CellsView of {self._ws.title!r}: {len(self)} cells>"
 
 

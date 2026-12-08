@@ -19,22 +19,34 @@ Additions:
     mode - formulas *and* cached values in one pass, comments, hyperlinks,
     merged cells, row / column dimensions, sheet properties, data
     validation, conditional formatting and tables - each behind its own
-    keyword-only flag (``formula_and_value``, ``read_comments``,
-    ``read_hyperlinks``, ``read_merged_cells``, ``read_dimensions``,
-    ``read_sheet_properties``, ``read_data_validations``,
-    ``read_conditional_formatting``, ``read_tables``), and full mode's cells
-    at empty positions (``create_empty_cells``); ``read_all=True`` enables
-    every feature not given explicitly (``read_all=True,
-    read_comments=False``: all but comments). Without a flag it is exactly
-    openpyxl's ``load_workbook``. See ``help(load_workbook)``, the
-    README and docs/COMPATIBILITY.md (limitations).
+    keyword-only flag (``read_formulas``, ``read_comments``,
+    ``read_hyperlinks``, ``read_merged_cells``,
+    ``read_row_column_dimensions``, ``read_sheet_properties``,
+    ``read_data_validations``, ``read_conditional_formatting``,
+    ``read_tables``), full mode's cells at empty positions
+    (``create_empty_cells``) and access options: ``exact_dimensions`` (the
+    bounds of the cells present, as full mode, not the ``<dimension>``
+    element), ``random_access`` (``ws.cell()`` / ``ws[...]`` from a store
+    of the sheet's cells built on first use; ``ws._cells`` a read-only
+    mapping), ``reopen_after_close`` (usable after ``close()``, as full
+    mode), ``search_index`` (an index for ``find``). ``read_all=True`` enables every flag not given explicitly
+    (``read_all=True, read_comments=False``: all but comments), so
+    ``read_only=True, read_all=True`` is full mode's workbook, streamed.
+    The flags need ``read_only=True`` (a warning otherwise). Without a flag
+    it is exactly openpyxl's ``load_workbook``. In any mode,
+    ``skip_invalid_defined_names`` skips unparsable print titles. See
+    ``help(load_workbook)`` (also: how ``data_only`` and ``read_formulas``
+    combine), the README and docs/COMPATIBILITY.md (limitations).
 
-    Access options, outside ``read_all``: ``exact_dimensions`` (the bounds
-    of the cells present, as full mode, not the ``<dimension>`` element),
-    ``random_access`` (``ws.cell()`` / ``ws[...]`` from a store of the
-    sheet's cells built on first use; ``ws._cells`` a read-only mapping),
-    ``reopen`` (usable after ``close()``, as full mode); in any mode
-    ``skip_invalid_defined_names`` (unparsable print titles are skipped).
+``find(ws or wb, ...)``, ``find_header(ws or wb, ...)``
+    search cells by value: ``equals`` (text, number, bool, date ...),
+    ``contains`` / ``regex`` (text, ``case_sensitive``), ``between``
+    (numbers or dates, inclusive); ``find_header`` looks for header text
+    in the first rows. Read-only sheets are scanned natively without a
+    Python object per cell; ``search_index=True`` (or ``read_all``) keeps
+    an index per sheet so that later searches are lookups
+    (``release_search_index(ws or wb)`` frees it). Results are ``Match``
+    tuples (sheet, coordinate, row, column, value).
 
 ``release_cells(ws or wb)``
     free the random access store of a streaming worksheet (built again on
@@ -229,10 +241,10 @@ class _RelabelFinder(importlib.abc.MetaPathFinder):
         for finder in sys.meta_path:
             if finder is self or isinstance(finder, (_OpenpyxlFinder, _AliasFinder)):
                 continue
-            find = getattr(finder, "find_spec", None)
-            if find is None:
+            find_spec = getattr(finder, "find_spec", None)
+            if find_spec is None:
                 continue
-            spec = find(fullname, path, target)
+            spec = find_spec(fullname, path, target)
             if spec is not None:
                 if spec.loader is not None and hasattr(spec.loader, "exec_module"):
                     spec.loader = _RelabelLoader(spec.loader)
@@ -258,6 +270,7 @@ def __dir__():
 
 # -- extended features -------------------------------------------------------
 from ._load import load_workbook, open  # noqa: E402,F401,F811
+from ._search import Match, find, find_header, release_search_index  # noqa: E402,F401
 from ._streaming import release_cells  # noqa: E402,F401
 
 

@@ -1559,6 +1559,64 @@ impl CellStore {
         self.dict.is_some()
     }
 
+    /// openrsxl.extended search: `[(row, column, value)]` of the cells that
+    /// may match a query (see search.rs; Python tests them), without
+    /// materialising cells; None in dict mode.
+    /// `sst_test(text) -> bool` decides on shared strings (once per string).
+    #[pyo3(signature = (sst_test, text, num, dates, bools))]
+    fn _search_candidates(
+        &self,
+        py: Python<'_>,
+        sst_test: Option<Py<PyAny>>,
+        text: bool,
+        num: Option<(f64, f64)>,
+        dates: bool,
+        bools: bool,
+    ) -> PyResult<Option<Py<PyList>>> {
+        if self.dict.is_some() {
+            return Ok(None);
+        }
+        let l = PyList::empty(py);
+        let strings = self.shared_strings.bind(py);
+        let mut tested: HashMap<u64, bool> = HashMap::new();
+        for loc in self.locs() {
+            let e = self.entry(loc);
+            let want = match e.kind {
+                K_NONE => false,
+                K_SST => match &sst_test {
+                    Some(f) => match tested.get(&e.payload) {
+                        Some(b) => *b,
+                        None => {
+                            let s = strings.get_item(e.payload as usize)?;
+                            let b = f.bind(py).call1((s,))?.is_truthy()?;
+                            tested.insert(e.payload, b);
+                            b
+                        }
+                    },
+                    None => false,
+                },
+                K_INT => num.is_some_and(|(lo, hi)| {
+                    let i = e.payload as i64;
+                    i.unsigned_abs() >= 1 << 53 || (lo <= i as f64 && i as f64 <= hi)
+                }),
+                K_FLOAT => num.is_some_and(|(lo, hi)| {
+                    let f = f64::from_bits(e.payload);
+                    lo <= f && f <= hi
+                }),
+                K_BOOL => bools,
+                K_TEXT | K_SHARED | K_SHARED_NODEST | K_FTPL => text,
+                K_DATE_INT | K_DATE_FLOAT => dates,
+                // a materialised cell (its current value) or another object
+                _ => true,
+            };
+            if want {
+                let (r, c) = unpack(e.key);
+                l.append((r, c, self.value_obj(py, loc)?))?;
+            }
+        }
+        Ok(Some(l.unbind()))
+    }
+
     /// One row of `Worksheet._cells_by_row`: creates missing cells exactly
     /// like `Worksheet.cell(row, column)` and returns a tuple of cells (or of
     /// values when values_only), plus whether cells were created.

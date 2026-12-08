@@ -50,7 +50,7 @@ def test_openpyxl_is_openrsxl():
         for kw in ({}, {"read_only": True}):
             v = openpyxl.load_workbook(io.BytesIO(data), **kw).active["B1"].value
             assert isinstance(v, ArrayFormula) and v.text == "=A1:A2*2", kw
-        c = ext.load_workbook(io.BytesIO(data), read_only=True, formula_and_value=True).active["B1"]
+        c = ext.load_workbook(io.BytesIO(data), read_only=True, read_formulas=True).active["B1"]
         assert isinstance(c.formula, ArrayFormula)
         # the aliased modules keep their own spec
         import openrsxl.chart._chart

@@ -15,6 +15,7 @@ mod ftemplate;
 mod llm;
 mod prescan;
 mod pysource;
+mod search;
 mod sheet;
 mod slots;
 mod store;
@@ -435,5 +436,6 @@ fn _openrsxl(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<store::CellStore>()?;
     writer::register(m)?;
     llm::register(m)?;
+    search::register(m)?;
     Ok(())
 }

@@ -108,17 +108,17 @@ enabled).
 |---|---|---|---|---|
 | sample.xlsx (616k cells) | openpyxl read-only | 0.39 s | 4.04 s | 51 MB (+32) |
 |  | openrsxl.extended, no flag (= read-only mode) | 0.03 s | 0.56 s | 49 MB (+30) |
-|  | openrsxl.extended, `formula_and_value` | 0.04 s | 0.64 s | 49 MB (+30) |
+|  | openrsxl.extended, `read_formulas` | 0.04 s | 0.64 s | 49 MB (+30) |
 |  | openrsxl.extended, `read_merged_cells` | 0.11 s | 0.56 s | 49 MB (+30) |
 |  | openrsxl.extended, all nine flags | 0.13 s | 0.61 s | 49 MB (+30) |
 | bench_formulas.xlsx (800k cells) | openpyxl read-only | 2.03 s | 4.43 s | 61 MB (+42) |
 |  | openrsxl.extended, no flag (= read-only mode) | 0.33 s | 0.60 s | 44 MB (+25) |
-|  | openrsxl.extended, `formula_and_value` | 0.32 s | 0.65 s | 44 MB (+25) |
+|  | openrsxl.extended, `read_formulas` | 0.32 s | 0.65 s | 44 MB (+25) |
 |  | openrsxl.extended, `read_merged_cells` | 0.45 s | 0.69 s | 44 MB (+25) |
 |  | openrsxl.extended, all nine flags | 0.43 s | 0.67 s | 44 MB (+25) |
 | large_sample.xlsx (9.9M cells) | openpyxl read-only | 4.96 s | 106.79 s | 149 MB (+130) |
 |  | openrsxl.extended, no flag (= read-only mode) | 0.36 s | 9.15 s | 119 MB (+100) |
-|  | openrsxl.extended, `formula_and_value` | 0.45 s | 10.89 s | 119 MB (+100) |
+|  | openrsxl.extended, `read_formulas` | 0.45 s | 10.89 s | 119 MB (+100) |
 |  | openrsxl.extended, `read_merged_cells` | 1.51 s | 10.72 s | 120 MB (+101) |
 |  | openrsxl.extended, all nine flags | 1.69 s | 11.88 s | 120 MB (+102) |
 
@@ -164,7 +164,7 @@ are created by `ws.append`), hence similar times.
 * About half of the time of `save` on large files is zlib compression
   (`zipfile`), kept identical to openpyxl so that saved files are byte for
   byte the same.
-* `formula_and_value` interprets each formula cell twice in the same pass;
+* `read_formulas` interprets each formula cell twice in the same pass;
   sheet-level features read the parts of each sheet outside `<sheetData>` at
   load time (the cell data is skipped with byte searches); `read_merged_cells`
   needs the styles of the corner cells of each range, which come before

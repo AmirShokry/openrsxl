@@ -3,7 +3,7 @@ Benchmark openrsxl.extended streaming features in a fresh process.
 
     python tools/bench_extended.py <file.xlsx> [flag ...] [--cells] [--lib openpyxl]
 
-flags: names of openrsxl.extended.load_workbook options (formula_and_value,
+flags: names of openrsxl.extended.load_workbook options (read_formulas,
 read_comments, ...) or "all". Without flags: plain read-only mode.
 Prints load / iteration time, the process' peak RSS (``peak_rss_mb``) and its
 increase over the baseline taken before importing the library (``peak_mb``).
@@ -22,11 +22,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bench import peak_rss  # noqa: E402
 
 ALL = [
-    "formula_and_value",
+    "read_formulas",
     "read_comments",
     "read_hyperlinks",
     "read_merged_cells",
-    "read_dimensions",
+    "read_row_column_dimensions",
     "read_sheet_properties",
     "read_data_validations",
     "read_conditional_formatting",
@@ -58,7 +58,7 @@ def main():
                 for c in row:
                     if c.value is not None:
                         n += 1
-                    if "formula_and_value" in flags:
+                    if "read_formulas" in flags:
                         _ = c.formula, c.cached_value
         else:
             for row in ws.iter_rows(values_only=True):

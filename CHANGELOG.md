@@ -1,5 +1,47 @@
 # Changelog
 
+## Unreleased
+
+`openrsxl.extended.find` / `find_header`: search cells by value.
+
+* `find(ws or wb, ...)`: exact text, numbers, booleans and dates
+  (`find(ws, "Total")`, `find(ws, 42)`), `contains=` / `regex=` (with
+  `case_sensitive`), `between=(low, high)` for numbers or dates; area
+  bounds, `sheets=`, `limit=`. Results are `Match(sheet, coordinate, row,
+  column, value)` tuples. `find_header(ws, "Amount")`: header text in the
+  first rows.
+* Read-only sheets are read natively without a Python object per cell;
+  only candidates reach Python, where the exact test runs.
+* `load_workbook(..., search_index=True)` (also part of `read_all`): the
+  first search of a sheet builds an index, later searches are lookups
+  (`large_sample.xlsx`: 0.001 - 0.14 s instead of about 6 s; +137 MB).
+  `find(..., index=False / True)` per call, `release_search_index(ws or
+  wb)` frees it.
+* Fixed: `openrsxl.extended.release(wb)` left the `ws._cells` view of a
+  `random_access` sheet raising `AttributeError`; it is now empty.
+
+`openrsxl.extended.load_workbook`: clearer flags.
+
+* `read_all=True` now enables everything, including the access options
+  `exact_dimensions`, `random_access` and `reopen_after_close`:
+  `read_only=True, read_all=True` is full mode's workbook, streamed. Any of
+  them can be turned off on its own (`read_all=True, random_access=False`).
+  `random_access` and `reopen_after_close` cost nothing until they are
+  used; `exact_dimensions` scans each sheet at load time.
+* Renamed: `formula_and_value` -> `read_formulas`, `read_dimensions` ->
+  `read_row_column_dimensions` (row heights / column widths; not the
+  sheet's bounds, which `exact_dimensions` is about), `reopen` ->
+  `reopen_after_close`. The old names still work, with a
+  `DeprecationWarning`; passing an old name and its new name together is
+  a `TypeError`.
+* A flag set to `True` without `read_only=True` gives a `UserWarning`
+  (full mode already has the feature; it was silently ignored).
+  `read_formulas=True` without `read_only=True` still raises `ValueError`.
+* The docstring, README and docs/COMPATIBILITY.md show how `data_only`
+  and `read_formulas` combine (`cell.value` follows `data_only`;
+  `cell.formula` is always the formula, `cell.cached_value` always the
+  saved result).
+
 ## 0.4.3
 
 `openrsxl.extended.llm`:

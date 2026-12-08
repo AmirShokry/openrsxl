@@ -13,6 +13,7 @@ import pytest
 from fixtures import DEFAULT_STYLES, MAIN, make_xlsx, sheet_xml
 from openpyxl.utils import get_column_letter
 from oracle.compare import norm
+from oracle.extended import ACCESS_FLAGS as ACCESS_NAMES
 from oracle.extended import ALL_FLAGS, compare_extended
 
 import openrsxl
@@ -130,7 +131,7 @@ def test_rich_single_flag(flag):
 
 def test_rich_flag_pairs():
     for a, b in itertools.combinations(
-        ["formula_and_value", "read_comments", "read_hyperlinks", "read_merged_cells", "create_empty_cells"], 2
+        ["read_formulas", "read_comments", "read_hyperlinks", "read_merged_cells", "create_empty_cells"], 2
     ):
         assert compare_extended(RICH, flags={a: True, b: True}) == [], (a, b)
 
@@ -159,8 +160,8 @@ def test_disabled_features_raise_attribute_error():
     assert c.value == "=SUM(A21:A25)"
 
 
-def test_formula_and_value_types():
-    wb = ext.load_workbook(io.BytesIO(RICH), read_only=True, formula_and_value=True)
+def test_read_formulas_types():
+    wb = ext.load_workbook(io.BytesIO(RICH), read_only=True, read_formulas=True)
     ws = wb["Main"]
     c = ws["A20"]
     assert c.formula == "=SUM(A21:A25)" and c.value == c.formula and c.data_type == "f"
@@ -170,19 +171,27 @@ def test_formula_and_value_types():
     assert v.formula is None and v.cached_value == v.value == 402
     empty = ws["ZZ999"]
     assert empty.value is None and empty.formula is None and empty.cached_value is None
-    wb2 = ext.load_workbook(io.BytesIO(RICH), read_only=True, data_only=True, formula_and_value=True)
+    wb2 = ext.load_workbook(io.BytesIO(RICH), read_only=True, data_only=True, read_formulas=True)
     c = wb2["Main"]["A20"]
     assert c.value is None and c.data_type == "n" and c.formula == "=SUM(A21:A25)"
 
 
-def test_formula_and_value_requires_read_only():
-    with pytest.raises(ValueError):
-        ext.load_workbook(io.BytesIO(RICH), formula_and_value=True)
+def test_read_formulas_requires_read_only():
+    with pytest.raises(ValueError, match="read_formulas=True requires read_only=True"):
+        ext.load_workbook(io.BytesIO(RICH), read_formulas=True)
 
 
-def test_full_mode_flags_are_noops():
-    wb = ext.load_workbook(io.BytesIO(RICH), read_comments=True, read_merged_cells=True, create_empty_cells=True)
+def test_full_mode_flags_are_noops_with_a_warning():
+    import warnings
+
+    with pytest.warns(UserWarning, match="read_comments, read_merged_cells, create_empty_cells need read_only=True"):
+        wb = ext.load_workbook(io.BytesIO(RICH), read_comments=True, read_merged_cells=True, create_empty_cells=True)
     assert type(wb["Main"]).__name__ == "Worksheet"
+    # flags turned off, or none: no warning
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ext.load_workbook(io.BytesIO(RICH), read_comments=False, random_access=False)
+        ext.load_workbook(io.BytesIO(RICH), skip_invalid_defined_names=True)
 
 
 def test_signature_extends_openpyxl():
@@ -193,32 +202,37 @@ def test_signature_extends_openpyxl():
     assert list(sig)[: len(base)] == list(base)
     assert sig["read_all"].kind is inspect.Parameter.KEYWORD_ONLY
     assert sig["read_all"].default is False
-    for name in FLAG_NAMES:
+    for name in FLAG_NAMES + list(ACCESS_NAMES):
         assert sig[name].kind is inspect.Parameter.KEYWORD_ONLY
         assert sig[name].default is None  # unset: follows read_all
     assert ext.open is ext.load_workbook
 
 
 def _enabled(wb):
-    from openrsxl.extended._streaming import FLAGS
+    from openrsxl.extended._load import _INTERNAL
 
     opt = getattr(wb["Main"], "_ext", None)
-    return {f for f in FLAGS if getattr(opt, f, False)}
+    return {f for f in FLAG_NAMES + list(ACCESS_NAMES) if getattr(opt, _INTERNAL.get(f, f), False)}
+
+
+EVERY = set(FLAG_NAMES) | set(ACCESS_NAMES)
 
 
 @pytest.mark.parametrize(
     "kw, expected",
     [
         ({}, set()),
-        ({"read_all": True}, set(FLAG_NAMES)),
-        ({"read_all": True, "read_comments": False}, set(FLAG_NAMES) - {"read_comments"}),
+        ({"read_all": True}, EVERY),
+        ({"read_all": True, "read_comments": False}, EVERY - {"read_comments"}),
         (
-            {"read_all": True, "create_empty_cells": False, "formula_and_value": False},
-            set(FLAG_NAMES) - {"create_empty_cells", "formula_and_value"},
+            {"read_all": True, "create_empty_cells": False, "read_formulas": False},
+            EVERY - {"create_empty_cells", "read_formulas"},
         ),
+        ({"read_all": True, "random_access": False}, EVERY - {"random_access"}),
         ({"read_all": False, "read_tables": True}, {"read_tables"}),
         ({"read_comments": True, "read_hyperlinks": False}, {"read_comments"}),
-        ({"read_all": True, **{f: False for f in FLAG_NAMES}}, set()),
+        ({"exact_dimensions": True}, {"exact_dimensions"}),
+        ({"read_all": True, **{f: False for f in EVERY}}, set()),
     ],
 )
 def test_read_all_and_explicit_flags(kw, expected):
@@ -231,17 +245,18 @@ def test_read_all_and_explicit_flags(kw, expected):
 def test_read_all_is_every_flag():
     assert compare_extended(RICH, flags={"read_all": True}) == []
     a = ext.load_workbook(io.BytesIO(RICH), read_only=True, read_all=True)
-    b = ext.load_workbook(io.BytesIO(RICH), read_only=True, **ALL_FLAGS)
+    b = ext.load_workbook(io.BytesIO(RICH), read_only=True, **ALL_FLAGS, **dict.fromkeys(ACCESS_NAMES, True))
     assert [[repr(c) for c in r] for r in a["Main"].iter_rows()] == [
         [repr(c) for c in r] for r in b["Main"].iter_rows()
     ]
 
 
 def test_read_all_in_full_mode_is_a_noop():
-    wb = ext.load_workbook(io.BytesIO(RICH), read_all=True)
+    with pytest.warns(UserWarning, match="read_all need read_only=True"):
+        wb = ext.load_workbook(io.BytesIO(RICH), read_all=True)
     assert type(wb["Main"]).__name__ == "Worksheet"
     with pytest.raises(ValueError):
-        ext.load_workbook(io.BytesIO(RICH), read_all=True, formula_and_value=True)
+        ext.load_workbook(io.BytesIO(RICH), read_all=True, read_formulas=True)
 
 
 def test_create_empty_cells_not_before_a1():
@@ -308,7 +323,7 @@ def test_create_empty_cells():
         io.BytesIO(RICH),
         read_only=True,
         create_empty_cells=True,
-        **dict.fromkeys(["formula_and_value", "read_comments", "read_hyperlinks"], True),
+        **dict.fromkeys(["read_formulas", "read_comments", "read_hyperlinks"], True),
     )["Main"]
     c = ws["A3"]
     assert (c.formula, c.cached_value, c.comment, c.hyperlink) == (None, None, None, None)
@@ -681,7 +696,7 @@ def test_disabled_features_do_not_exist_on_any_cell(flag):
     # empty and merged cells have the attributes of the enabled features
     # only, as the other cells (MergedCell: openpyxl's own, which always has
     # hyperlink / comment, as in full mode)
-    features = {"formula_and_value": ("formula", "cached_value"), "read_hyperlinks": ("hyperlink",)}
+    features = {"read_formulas": ("formula", "cached_value"), "read_hyperlinks": ("hyperlink",)}
     features["read_comments"] = ("comment",)
     ws = ext.load_workbook(io.BytesIO(RICH), read_only=True, **{"read_merged_cells": True, flag: True})["Main"]
     expected = {a for f, names in features.items() if f == flag for a in names}
@@ -803,7 +818,7 @@ def test_hyperlink_relationships(rels):
     assert compare_extended(data) == []
 
 
-# -- access options: exact_dimensions, random_access, reopen ------------------
+# -- access options: exact_dimensions, random_access, reopen_after_close -------
 
 ACCESS = dict(exact_dimensions=True, random_access=True)
 ACCESS_FLAGS = {
@@ -938,7 +953,8 @@ def test_random_access_cells_view():
 
 
 def test_access_options_off_is_read_only_mode():
-    plain = ext.load_workbook(io.BytesIO(RICH), read_only=True, read_all=True)["Main"]
+    off = dict.fromkeys(ACCESS_NAMES, False)
+    plain = ext.load_workbook(io.BytesIO(RICH), read_only=True, read_all=True, **off)["Main"]
     ref = openpyxl.load_workbook(io.BytesIO(RICH), read_only=True)["Main"]
     for name in ("_cells", "iter_cols", "columns"):
         assert not hasattr(plain, name) and not hasattr(ref, name)
@@ -957,13 +973,13 @@ def test_reopen_after_close(source, tmp_path):
         return [tuple(norm(v) for v in r) for r in rows]
 
     expected = values(ext.load_workbook(src(), read_only=True)["Main"].values)
-    # without reopen: openpyxl's error
+    # without reopen_after_close: openpyxl's error
     for lib in (openpyxl, ext):
         wb = lib.load_workbook(src(), read_only=True)
         wb.close()
         with pytest.raises(ValueError, match="already closed"):
             list(wb["Main"].values)
-    wb = ext.load_workbook(src(), read_only=True, reopen=True, random_access=True, read_merged_cells=True)
+    wb = ext.load_workbook(src(), read_only=True, reopen_after_close=True, random_access=True, read_merged_cells=True)
     ws = wb["Main"]
     rows = ws.iter_rows(values_only=True)
     first = next(rows)
@@ -1038,7 +1054,9 @@ EXT_WARNING = raw(
 )
 
 
-@pytest.mark.parametrize("flags", [dict(read_dimensions=True), dict(random_access=True), dict(create_empty_cells=True)])
+@pytest.mark.parametrize(
+    "flags", [dict(read_row_column_dimensions=True), dict(random_access=True), dict(create_empty_cells=True)]
+)
 def test_sheet_warnings_once_per_sheet(flags):
     import warnings
 
@@ -1113,3 +1131,36 @@ def test_random_access_iter_rows_every_row_of_the_bounds():
         assert [c.coordinate for c in rows[5]] == ["A6", "B6"]
         assert list(ws.iter_rows(min_row=5, max_row=6, max_col=2, values_only=True)) == [(None, None)] * 2
         assert len(ws["A1:B6"]) == 6
+
+
+# -- names of openrsxl 0.4 -----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "old, new",
+    [
+        ("formula_and_value", "read_formulas"),
+        ("read_dimensions", "read_row_column_dimensions"),
+        ("reopen", "reopen_after_close"),
+    ],
+)
+def test_old_flag_names_still_work(old, new):
+    with pytest.warns(DeprecationWarning, match=f"'{old}' is deprecated, use '{new}'"):
+        wb = ext.load_workbook(io.BytesIO(RICH), read_only=True, **{old: True})
+    assert _enabled(wb) == {new}
+    with pytest.warns(DeprecationWarning):
+        wb = ext.load_workbook(io.BytesIO(RICH), read_only=True, read_all=True, **{old: False})
+    assert _enabled(wb) == EVERY - {new}
+    with pytest.raises(TypeError, match="got both"):
+        ext.load_workbook(io.BytesIO(RICH), read_only=True, **{old: True, new: True})
+
+
+def test_unknown_flag_is_a_type_error():
+    with pytest.raises(TypeError, match="unexpected keyword argument 'read_comment'"):
+        ext.load_workbook(io.BytesIO(RICH), read_only=True, read_comment=True)
+
+
+def test_old_names_in_full_mode():
+    with pytest.raises(ValueError, match="read_formulas=True requires read_only=True"):
+        with pytest.warns(DeprecationWarning):
+            ext.load_workbook(io.BytesIO(RICH), formula_and_value=True)

@@ -17,6 +17,9 @@ run. Checks (all by default):
 * ``ext``, ``ext_data_only``: openrsxl.extended streaming with every flag
   against openpyxl's full mode (tests/oracle/extended.py);
 * ``ext_subset``: a random (per file, reproducible) subset of the flags;
+* ``search``: openrsxl.extended.find (scan and index, with and without
+  the features, both data_only) against a test of every value, with
+  queries built from the file's own values (tests/oracle/search.py);
 * ``llm``: openrsxl.extended.llm - the decoded document against openpyxl
   (tests/oracle/llm.py: values, formulas, styles, metadata, output forms,
   and the filters skip_hidden / skip_hidden_sheets / print_area_only).
@@ -51,6 +54,7 @@ ALL_CHECKS = (
     "ext_subset",
     "ext_access",
     "llm",
+    "search",
 )
 
 
@@ -66,7 +70,7 @@ def _subset(path):
 #: claiming A1:XFD1048576 yields 17 billion cells (in both libraries); the
 #: streaming checks of such files are skipped
 MAX_STREAMED_CELLS = 5_000_000
-STREAMED = {"read_only", "read_only_data_only", "ext", "ext_data_only", "ext_subset", "ext_access"}
+STREAMED = {"read_only", "read_only_data_only", "ext", "ext_data_only", "ext_subset", "ext_access", "search"}
 
 
 def streamed_area(path):
@@ -91,6 +95,7 @@ def check_one(path, checks):
     from oracle.compare import compare_workbooks
     from oracle.extended import compare_extended
     from oracle.llm import compare_llm
+    from oracle.search import compare_search
 
     area = streamed_area(path) if STREAMED & set(checks) else 0
 
@@ -105,6 +110,7 @@ def check_one(path, checks):
         "ext": lambda: compare_extended(path),
         "ext_data_only": lambda: compare_extended(path, data_only=True),
         "llm": lambda: compare_llm(path),
+        "search": lambda: compare_search(path),
     }
 
     def subset():

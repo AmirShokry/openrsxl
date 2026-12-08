@@ -64,17 +64,20 @@ def _style_state(c):
 
 
 ALL_FLAGS = dict(
-    formula_and_value=True,
+    read_formulas=True,
     read_comments=True,
     read_hyperlinks=True,
     read_merged_cells=True,
-    read_dimensions=True,
+    read_row_column_dimensions=True,
     read_sheet_properties=True,
     read_data_validations=True,
     read_conditional_formatting=True,
     read_tables=True,
     create_empty_cells=True,
 )
+
+#: access options (also enabled by read_all)
+ACCESS_FLAGS = ("exact_dimensions", "random_access", "reopen_after_close", "search_index")
 
 PROPERTY_ATTRS = [
     "freeze_panes",
@@ -123,7 +126,7 @@ def expected_cell(c, fcell, vcell, flags):
         "data_type": c.data_type,
     }
     st.update(style_state(c))
-    if flags.get("formula_and_value"):
+    if flags.get("read_formulas"):
         if kind(c) == "MergedCell":
             st["formula"] = norm(None)
             st["cached_value"] = norm(None)
@@ -150,7 +153,7 @@ def actual_cell(c, flags):
         "data_type": c.data_type,
     }
     st.update(style_state(c))
-    if flags.get("formula_and_value"):
+    if flags.get("read_formulas"):
         st["formula"] = norm(c.formula)
         st["cached_value"] = norm(c.cached_value)
     if flags.get("read_hyperlinks") and kind(c) != "MergedCell":
@@ -171,7 +174,7 @@ def compare_extended(src, data_only=False, flags=None, rsxl=None, oracle=None, l
     # not given explicitly); the loader gets the flags as given
     given = flags
     if "read_all" in flags:
-        flags = {k: bool(flags["read_all"]) for k in ALL_FLAGS}
+        flags = {k: bool(flags["read_all"]) for k in (*ALL_FLAGS, *ACCESS_FLAGS)}
         flags.update((k, v) for k, v in given.items() if k != "read_all" and v is not None)
     diffs = []
 
@@ -342,7 +345,7 @@ def compare_extended(src, data_only=False, flags=None, rsxl=None, oracle=None, l
                     diff(f"{name}: {r.coord}.start_cell\n  exp {e}\n  got {a}")
                 if str(__import__("copy").copy(er)) != str(r):
                     diff(f"{name}: copy of {r.coord}")
-        if flags.get("read_dimensions"):
+        if flags.get("read_row_column_dimensions"):
             for k in ("row_dimensions", "column_dimensions"):
                 got = _dims(ews, k)
                 if got != pstate[k]:
@@ -479,7 +482,7 @@ def _deferred(oracle, ext, src, data_only, diff, flags=ALL_FLAGS, full_err=None)
     when openpyxl's read-only mode loads the file too (the error comes from
     cell data, which streaming only reads while iterating). The cells must
     then be those of read-only mode, including the errors raised by them
-    (with formula_and_value, formulas are read as with data_only=False too:
+    (with read_formulas, formulas are read as with data_only=False too:
     the errors of that reading are expected as well). Iterating may also
     raise full mode's own error (`full_err`) when a feature needs the faulty
     data (eg. the style of a merged range's corner cell).
@@ -487,7 +490,7 @@ def _deferred(oracle, ext, src, data_only, diff, flags=ALL_FLAGS, full_err=None)
     try:
         plain = oracle.load_workbook(_src(src), read_only=True, data_only=data_only)
         other = None
-        if data_only and flags.get("formula_and_value"):
+        if data_only and flags.get("read_formulas"):
             other = oracle.load_workbook(_src(src), read_only=True, data_only=False)
     except Exception:
         return False

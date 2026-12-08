@@ -61,7 +61,7 @@ def test_extended_streaming():
     wb = openrsxl.extended.load_workbook(
         io.BytesIO(make_book()),
         read_only=True,
-        formula_and_value=True,
+        read_formulas=True,
         read_comments=True,
         read_hyperlinks=True,
         read_merged_cells=True,

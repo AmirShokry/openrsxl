@@ -77,8 +77,8 @@ def main(path):
     print([c.value for c in next(ws.iter_rows())])
     wb.close()
 
-    section("formula_and_value: the formula and the saved result, in one pass")
-    wb = load_workbook(path, read_only=True, formula_and_value=True)
+    section("read_formulas: the formula and the saved result, in one pass")
+    wb = load_workbook(path, read_only=True, read_formulas=True)
     for r, (cell,) in enumerate(wb.worksheets[0].iter_rows(min_row=2, max_row=6, min_col=4, max_col=4), start=2):
         # cell.value follows data_only (here: the formula, as openpyxl);
         # cell.formula: the formula or None; cell.cached_value: the result.
@@ -86,7 +86,7 @@ def main(path):
         print(f"D{r}", repr(cell.value), repr(cell.formula), repr(cell.cached_value))
     wb.close()
     # with data_only=True, cell.value is the saved result, as in openpyxl
-    wb = load_workbook(path, read_only=True, data_only=True, formula_and_value=True)
+    wb = load_workbook(path, read_only=True, data_only=True, read_formulas=True)
     cell = next(wb.worksheets[0].iter_rows(min_row=6, min_col=4, max_col=4))[0]
     print("data_only=True:", repr(cell.value), repr(cell.formula), repr(cell.cached_value))
     wb.close()
@@ -119,8 +119,8 @@ def main(path):
     print("A6:C6 ->", [type(c).__name__ for c in next(ws.iter_rows(min_row=6, max_row=6, max_col=3))])
     wb.close()
 
-    section("read_dimensions: ws.row_dimensions / ws.column_dimensions")
-    wb = load_workbook(path, read_only=True, read_dimensions=True)
+    section("read_row_column_dimensions: ws.row_dimensions / ws.column_dimensions")
+    wb = load_workbook(path, read_only=True, read_row_column_dimensions=True)
     ws = wb.worksheets[0]
     print("row 1 height:", ws.row_dimensions[1].height, "| column A width:", ws.column_dimensions["A"].width)
     wb.close()

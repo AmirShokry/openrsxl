@@ -85,8 +85,8 @@ def extended_like_read_only(data, data_only):
 def all_values(data):
     """Every cell value openrsxl reads in any mode (errors are fine)."""
     out = []
-    for kw in MODES + [dict(read_only=True, formula_and_value=True, read_comments=True, read_hyperlinks=True)]:
-        lib = openrsxl.extended if "formula_and_value" in kw else openrsxl
+    for kw in MODES + [dict(read_only=True, read_formulas=True, read_comments=True, read_hyperlinks=True)]:
+        lib = openrsxl.extended if "read_formulas" in kw else openrsxl
         try:
             wb = lib.load_workbook(io.BytesIO(data), **kw)
             for ws in wb.worksheets:
@@ -330,7 +330,7 @@ def test_bad_character_reference_in_prescanned_tags(ref, where):
         after='<mergeCells count="1"><mergeCell ref="A1:B2"/></mergeCells>',
     )
     data = make_xlsx(raw_sheets=[doc])
-    for flags in ({"read_dimensions": True}, {"read_merged_cells": True}):
+    for flags in ({"read_row_column_dimensions": True}, {"read_merged_cells": True}):
         diffs = compare_extended(data, flags=flags)
         assert not diffs, "\n".join(diffs)
 

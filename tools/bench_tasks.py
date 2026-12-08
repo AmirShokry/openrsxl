@@ -10,7 +10,7 @@ Tasks:
 * ``formulas_and_values``: the formula *and* the cached (saved) value of every
   cell. openpyxl can only do this in full mode, loading the workbook twice
   (``data_only=False`` and ``data_only=True``); openrsxl.extended streams it
-  in one read-only pass (``formula_and_value=True``).
+  in one read-only pass (``read_formulas=True``).
 * ``merged_comments_links``: merged ranges, and the comment and hyperlink of
   every cell. openpyxl: full mode; openrsxl.extended: streaming with
   ``read_merged_cells``, ``read_comments``, ``read_hyperlinks``.
@@ -53,7 +53,7 @@ def full_formulas_and_values(lib, path):
 def ext_formulas_and_values(path):
     import openrsxl.extended as ext
 
-    wb = ext.load_workbook(path, read_only=True, formula_and_value=True)
+    wb = ext.load_workbook(path, read_only=True, read_formulas=True)
     n = f = 0
     for ws in wb.worksheets:
         for row in ws.iter_rows():

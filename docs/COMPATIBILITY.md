@@ -151,13 +151,14 @@ choices:
   reuses openpyxl's full-mode name (`hyperlink`, `comment`, `merged_cells`,
   `row_dimensions`, `freeze_panes`, ...).
 * **Disabled features** do not exist: `cell.formula` without
-  `formula_and_value=True` raises `AttributeError`, like any attribute
+  `read_formulas=True` raises `AttributeError`, like any attribute
   missing in openpyxl's read-only mode (the added attributes are plain slots,
   read at C speed). With no flag set, `openrsxl.extended.load_workbook`
   returns the plain openpyxl read-only objects.
-* **Flags.** `read_all=True` enables every feature; a feature flag given
-  explicitly (`True` / `False`) wins over it, a feature flag left at its
-  default (`None`) follows it. Without any flag the objects are openpyxl's
+* **Flags.** `read_all=True` enables every feature and access option
+  (`exact_dimensions`, `random_access`, `reopen_after_close`); a flag given
+  explicitly (`True` / `False`) wins over it, a flag left at its default
+  (`None`) follows it. Without any flag the objects are openpyxl's
   read-only ones; with flags, everything read-only mode already offers keeps
   its interface, types and errors, and only what full mode returns
   differently for the same file changes (`MergedCell` objects, cells at
@@ -165,8 +166,21 @@ choices:
   creates).
 * **Full mode.** The flags (`read_all` included) have no effect without
   `read_only=True` (full mode reads everything and creates cells on access
-  anyway); an explicit `formula_and_value=True` requires `read_only=True`
-  (`ValueError` otherwise).
+  anyway): a flag set to `True` gives a `UserWarning`; an explicit
+  `read_formulas=True` requires `read_only=True` (`ValueError` otherwise).
+* **Old names.** `formula_and_value`, `read_dimensions` and `reopen`
+  (openrsxl 0.4) still work with a `DeprecationWarning`; passing an old
+  name and its new name together is a `TypeError`.
+* **Search** (`find`, `find_header`; openpyxl has no equivalent). The value
+  of a position is the one `iter_rows(values_only=True)` gives (read-only
+  mode's row logic: a row whose number does not advance is skipped, the
+  last cell of a column wins; merged and linked cells as with the enabled
+  features), over every cell of the file, not only the `<dimension>`.
+  Full-mode worksheets are searched in their cells (the current values,
+  edits included) without creating cells; the search index is for
+  read-only worksheets, whose cells cannot change. Load errors are those of
+  `load_workbook`; a data error iteration would raise is raised by the
+  search that reads the cell.
 * **values_only.** `iter_rows(values_only=True)` yields `value` (following
   `data_only`); the other features are only visible on cell objects, except
   that merged cells are `None` and hyperlink targets fill empty cells, as in
@@ -199,7 +213,7 @@ choices:
   store.
 * **close()** of a read-only workbook closes its file, so streaming fails
   afterwards (`ValueError: Attempt to use ZIP archive that was already
-  closed`), as in openpyxl; with `reopen=True` the next use reopens the path
+  closed`), as in openpyxl; with `reopen_after_close=True` the next use reopens the path
   or file object the workbook was loaded from (the shared strings are kept
   for that). A pass already running goes on in any case.
 * **Threads.** On a GIL build, several threads can iterate and access one
@@ -279,7 +293,7 @@ choices:
   max_col=...)`) or call `ws.reset_dimensions()`.
 * **Cost.** Each feature is only paid when enabled. Sheet-level features
   scan the parts of the sheet outside `<sheetData>` once at load time (the
-  cell data is skipped with byte searches). `formula_and_value` interprets
+  cell data is skipped with byte searches). `read_formulas` interprets
   each formula cell twice (formula and cached value) in the same pass;
   `read_merged_cells` computes the styles of merged cells once per worksheet
   with openpyxl's own merge code on a 3x3 representative of each range.
